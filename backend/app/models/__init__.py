@@ -11,6 +11,7 @@ from app.models.sale_item import SaleItem
 from app.models.user import User
 from app.models.admin_email_otp import AdminEmailOTP
 from app.models.payment_attempt import PaymentAttempt
+from app.models.auth_audit_log import AuthAuditLog
 
 __all__ = [
     "Organization",
@@ -26,4 +27,5 @@ __all__ = [
     "User",
     "AdminEmailOTP",
     "PaymentAttempt",
+    "AuthAuditLog",
 ]

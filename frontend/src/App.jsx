@@ -104,8 +104,8 @@ function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate("/login");
   };
 
@@ -114,7 +114,7 @@ function AppLayout() {
       <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
         <div className="brand">
           <div className="brand-icon"><Boxes size={25} /></div>
-          <div>
+          <div className="brand-copy">
             <h2>STOCK-AURA<span>.</span></h2>
             <p>INVENTORY MANAGEMENT</p>
           </div>

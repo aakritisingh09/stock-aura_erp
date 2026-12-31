@@ -96,11 +96,24 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem("stockAuraToken");
-    localStorage.removeItem("stockAuraUser");
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    const activeToken = token || localStorage.getItem("stockAuraToken");
+    try {
+      if (activeToken) {
+        const response = await fetch(`${API_BASE}/auth/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${activeToken}` },
+        });
+        if (!response.ok) console.warn("Logout audit request was not accepted.");
+      }
+    } catch (error) {
+      console.warn("Logout audit request failed:", error);
+    } finally {
+      localStorage.removeItem("stockAuraToken");
+      localStorage.removeItem("stockAuraUser");
+      setToken(null);
+      setUser(null);
+    }
   };
 
   return (

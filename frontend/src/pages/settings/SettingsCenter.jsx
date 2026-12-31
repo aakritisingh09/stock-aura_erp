@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import {
   Settings, SlidersHorizontal, Building2, ShieldCheck, Bell,
   LockKeyhole, Globe2, Database, ClipboardList, Save, RotateCcw,
-  Search, CheckCircle2, Info, ChevronRight, Sparkles
+  Search, CheckCircle2, Info, ChevronRight, Sparkles,
+  LogIn, LogOut, RefreshCw
 } from "lucide-react";
 import { useNotifications } from "../../context/NotificationContext";
+import { useAuth } from "../../context/AuthContext";
 import "./SettingsCenter.css";
 
 const STORAGE_KEY = "stockAuraSuperAdminSettings";
@@ -151,6 +153,12 @@ function Field({ field, value, onChange }) {
 
 export default function SettingsCenter() {
   const { notify, confirm } = useNotifications();
+  const { token } = useAuth();
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState("");
+  const [auditFilter, setAuditFilter] = useState("all");
   const [active, setActive] = useState("general");
   const [settings, setSettings] = useState(loadSettings);
   const [savedSettings, setSavedSettings] = useState(loadSettings);
@@ -161,6 +169,41 @@ export default function SettingsCenter() {
     document.title = "Settings | STOCK-AURA";
     return () => { document.title = "STOCK-AURA"; };
   }, []);
+
+
+  const loadAuditLogs = async () => {
+    if (!token) {
+      setAuditError("Your session is unavailable. Please sign in again.");
+      return;
+    }
+
+    setAuditLoading(true);
+    setAuditError("");
+
+    try {
+      const apiBase = `${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/api/v1`;
+      const filter = auditFilter === "all" ? "" : `&event_type=${auditFilter}`;
+      const response = await fetch(`${apiBase}/auth/audit-logs?skip=0&limit=100${filter}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to load audit records.");
+      }
+
+      setAuditLogs(data.items || []);
+      setAuditTotal(data.total || 0);
+    } catch (error) {
+      setAuditError(error.message || "Unable to load audit records.");
+    } finally {
+      setAuditLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (active === "audit") loadAuditLogs();
+  }, [active, token, auditFilter]);
 
   const current = sections.find(section => section.id === active);
   const Icon = current.icon;
@@ -256,11 +299,75 @@ export default function SettingsCenter() {
 
           <div className="sc-main-scroll">
           {active === "audit" ? (
-            <div className="sc-info-panel">
-              <div className="sc-info-icon"><ClipboardList size={23} /></div>
-              <h3>Audit log integration</h3>
-              <p>Administrative activity history belongs to the backend audit-log service. No audit-log API is currently connected to this page, so records are not fabricated.</p>
-              <div className="sc-info-note"><Info size={16} /> Connect an audit-log endpoint to display real user activity, timestamps and configuration changes here.</div>
+            <div className="sc-audit-panel">
+              <div className="sc-audit-toolbar">
+                <div>
+                  <h3>Authentication history</h3>
+                  <p>{auditTotal} recorded events ? Latest 100 records</p>
+                </div>
+                <div className="sc-audit-actions">
+                  <select
+                    aria-label="Filter audit events"
+                    value={auditFilter}
+                    onChange={event => setAuditFilter(event.target.value)}
+                  >
+                    <option value="all">All events</option>
+                    <option value="login">Logins</option>
+                    <option value="logout">Logouts</option>
+                  </select>
+                  <button type="button" onClick={loadAuditLogs} disabled={auditLoading}>
+                    <RefreshCw size={15} /> Refresh
+                  </button>
+                </div>
+              </div>
+
+              {auditError && <div className="sc-audit-error">{auditError}</div>}
+
+              {auditLoading ? (
+                <div className="sc-audit-empty">Loading authentication records...</div>
+              ) : auditLogs.length === 0 && !auditError ? (
+                <div className="sc-audit-empty">
+                  <ClipboardList size={25} />
+                  <strong>No authentication records yet</strong>
+                  <span>Successful logins and explicit sign-outs will appear here.</span>
+                </div>
+              ) : (
+                <div className="sc-audit-table-wrap">
+                  <table className="sc-audit-table">
+                    <thead>
+                      <tr>
+                        <th>EVENT</th>
+                        <th>USER</th>
+                        <th>ROLE</th>
+                        <th>IP ADDRESS</th>
+                        <th>DATE &amp; TIME</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {auditLogs.map(record => (
+                        <tr key={record.id}>
+                          <td>
+                            <span className={`sc-audit-event ${record.event_type}`}>
+                              {record.event_type === "login" ? <LogIn size={14} /> : <LogOut size={14} />}
+                              {record.event_type === "login" ? "Login" : "Logout"}
+                            </span>
+                          </td>
+                          <td>
+                            <strong>{record.user_name}</strong>
+                            <small>{record.user_email || "No email / login ID"}</small>
+                          </td>
+                          <td><span className="sc-audit-role">{record.user_role.replaceAll("_", " ")}</span></td>
+                          <td>{record.ip_address || "?"}</td>
+                          <td>{record.created_at ? new Date(record.created_at).toLocaleString() : "?"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <div className="sc-audit-footnote">
+                <Info size={14} /> Records are stored in the backend database. Only Super Admin accounts can access this history.
+              </div>
             </div>
           ) : active === "backup" ? (
             <>
@@ -282,12 +389,12 @@ export default function SettingsCenter() {
             </div>
           )}
 
-          <div className="sc-footnote"><Info size={14} /> Preferences are currently stored in this browser. Server-wide enforcement requires backend integration.</div>
+          {active !== "audit" && <div className="sc-footnote"><Info size={14} /> Preferences are currently stored in this browser. Server-wide enforcement requires backend integration.</div>}
           </div>
-          <div className="sc-bottom-bar">
+          {active !== "audit" && <div className="sc-bottom-bar">
             <div className="sc-unsaved">{dirty ? <><span className="sc-unsaved-dot" /> You have unsaved changes</> : <><CheckCircle2 size={15} /> All changes saved locally</>}</div>
             <button className="sc-save-btn" onClick={save} disabled={!dirty || saving}><Save size={16} /> Save changes</button>
-          </div>
+          </div>}
         </section>
       </div>
     </main>

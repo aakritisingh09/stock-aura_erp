@@ -1,14 +1,14 @@
 from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.db.session import get_db
 from app.core.config import settings
-from app.models import User, Organization, AdminEmailOTP
+from app.models import User, Organization, AdminEmailOTP, AuthAuditLog
 from app.schemas.auth import (
     LoginRequest,
     TokenResponse,
@@ -92,7 +92,11 @@ def require_organization_admin(user: User = Depends(get_current_user)):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
+def login(
+    payload: LoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     identifier = payload.identifier.strip()
 
     if identifier.upper().startswith("SC-"):
@@ -130,6 +134,15 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 
     from datetime import datetime, timezone
     user.last_login_at = datetime.now(timezone.utc)
+    db.add(AuthAuditLog(
+        user_id=user.id,
+        user_name=user.full_name,
+        user_email=user.email or user.login_id,
+        user_role=user.role_name,
+        event_type="login",
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get('user-agent', '')[:500] or None,
+    ))
     db.commit()
     db.refresh(user)
 
@@ -146,6 +159,70 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 @router.get("/me", response_model=UserResponse)
 def get_me(user: User = Depends(get_current_user)):
     return user
+
+
+
+@router.post("/logout")
+def logout(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    db.add(AuthAuditLog(
+        user_id=current_user.id,
+        user_name=current_user.full_name,
+        user_email=current_user.email or current_user.login_id,
+        user_role=current_user.role_name,
+        event_type="logout",
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    ))
+    db.commit()
+    return {"message": "Logout recorded successfully"}
+
+
+@router.get("/audit-logs")
+def list_auth_audit_logs(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
+    event_type: str | None = Query(None, pattern="^(login|logout)$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_super_admin),
+):
+    query = db.query(AuthAuditLog)
+
+    if event_type:
+        query = query.filter(AuthAuditLog.event_type == event_type)
+
+    total = query.count()
+    records = (
+        query.order_by(
+            AuthAuditLog.created_at.desc(),
+            AuthAuditLog.id.desc(),
+        )
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    return {
+        "items": [
+            {
+                "id": row.id,
+                "user_id": row.user_id,
+                "user_name": row.user_name,
+                "user_email": row.user_email,
+                "user_role": row.user_role,
+                "event_type": row.event_type,
+                "ip_address": row.ip_address,
+                "created_at": row.created_at,
+            }
+            for row in records
+        ],
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
 
 
 # Organization-scoped Sales Counter team management
