@@ -1,0 +1,394 @@
+﻿/* =========================================
+   STOCK-AURA GLOBAL DESIGN SYSTEM
+   Blue + Lavender | Shared across all pages
+========================================= */
+
+:root {
+  --primary: #4580B8;
+  --primary-dark: #315F91;
+  --primary-light: #DCEBFA;
+
+  --lavender: #AFA0D6;
+  --lavender-light: #EEEAF8;
+  --accent: #6D62A8;
+
+  --background: #F4F6FB;
+  --surface: #FFFFFF;
+  --surface-soft: #EDF2FA;
+  --sidebar-bg: #E9EFF9;
+
+  --border: #DCE3EF;
+  --text: #29364B;
+  --muted: #7D899D;
+
+  --success: #16866A;
+  --warning: #D28A35;
+  --danger: #C85C72;
+
+  --sidebar-width: 255px;
+  --header-height: 75px;
+
+  font-family: 'Radio Canada Big', sans-serif;
+  color: var(--text);
+  background: var(--background);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: 'Radio Canada Big', sans-serif;
+  color: var(--text);
+  background: var(--background);
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Shared page background */
+.main-content {
+  background:
+    radial-gradient(ellipse at 5% 5%, rgba(175,160,214,.20), transparent 38%),
+    radial-gradient(ellipse at 95% 20%, rgba(69,128,184,.13), transparent 35%),
+    linear-gradient(135deg, #F5F7FC 0%, #EDF2FA 45%, #F1EDFA 75%, #E8F0FA 100%);
+  background-size: 180% 180%;
+  animation: saBackgroundFlow 16s ease infinite;
+}
+
+@keyframes saBackgroundFlow {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+/* Sidebar */
+.sidebar {
+  background: var(--sidebar-bg) !important;
+  border-color: var(--border) !important;
+}
+
+.brand-icon,
+.sa-logo-icon {
+  background: linear-gradient(135deg, var(--primary), var(--accent)) !important;
+  box-shadow: 0 5px 15px rgba(69,128,184,.23);
+}
+
+.brand h2,
+.module-heading h1,
+.page-heading h1,
+.panel h3,
+.stat-card h2 {
+  color: var(--text);
+}
+
+.brand small,
+.nav-label,
+.eyebrow,
+.module-eyebrow {
+  color: var(--accent) !important;
+}
+
+.nav-item {
+  color: var(--primary-dark);
+  transition: background .25s ease, color .25s ease, padding-left .25s ease;
+}
+
+.nav-item:hover {
+  background: var(--lavender-light);
+  color: var(--accent);
+  padding-left: 19px;
+}
+
+.nav-item.active {
+  color: #fff !important;
+  background: linear-gradient(120deg, var(--primary), var(--accent)) !important;
+  box-shadow: 0 5px 15px rgba(69,128,184,.20);
+}
+
+/* Header */
+.topbar {
+  background: rgba(244,246,251,.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(175,160,214,.25);
+}
+
+.topbar b,
+.topbar > div:first-child b {
+  color: var(--primary);
+}
+
+.icon-button,
+.notification-button {
+  color: var(--primary);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.icon-button:hover,
+.notification-button:hover {
+  background: var(--primary-light);
+}
+
+/* Cards and panels */
+.stat-card,
+.module-stat-card,
+.panel,
+.module-table-panel,
+.chart-panel,
+.sa-auth-card {
+  background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(237,242,250,.94));
+  border: 1px solid rgba(175,160,214,.25);
+  box-shadow: 0 5px 20px rgba(69,128,184,.055);
+  border-radius: 15px;
+  transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease;
+}
+
+.stat-card:hover,
+.module-stat-card:hover,
+.panel:hover,
+.chart-panel:hover {
+  transform: translateY(-5px);
+  border-color: rgba(69,128,184,.40);
+  box-shadow: 0 12px 30px rgba(69,128,184,.12);
+}
+
+.stat-card {
+  position: relative;
+  overflow: hidden;
+  animation: saCardAppear .65s ease both;
+}
+
+.stat-card:nth-child(1) { animation-delay: .05s; }
+.stat-card:nth-child(2) { animation-delay: .15s; }
+.stat-card:nth-child(3) { animation-delay: .25s; }
+.stat-card:nth-child(4) { animation-delay: .35s; }
+
+.stat-card::before {
+  content: "";
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  top: -65px;
+  right: -45px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(175,160,214,.25), rgba(69,128,184,.12));
+  pointer-events: none;
+}
+
+@keyframes saCardAppear {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Buttons */
+.primary-button,
+.primary-action,
+.sa-login-button {
+  color: #fff !important;
+  background: linear-gradient(120deg, var(--primary), var(--accent)) !important;
+  border: none !important;
+  box-shadow: 0 5px 15px rgba(69,128,184,.22);
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.primary-button:hover,
+.primary-action:hover,
+.sa-login-button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 9px 22px rgba(69,128,184,.28);
+}
+
+.secondary-action {
+  color: var(--primary-dark);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.secondary-action:hover {
+  background: var(--primary-light);
+}
+
+/* Forms and inputs */
+input, select, textarea {
+  color: var(--text);
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+.sa-input-wrap:focus-within,
+.module-search:focus-within {
+  outline: none;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(69,128,184,.12);
+}
+
+.module-search,
+.topbar-search,
+.sa-input-wrap {
+  background: #F6F8FC;
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+/* Tables */
+.sa-table th {
+  background: #F5F7FC;
+  color: #8290A8;
+}
+
+.sa-table td {
+  color: #53617A;
+  border-bottom-color: #EDF0F6;
+}
+
+.sa-table tbody tr:hover {
+  background: #F0F4FC;
+}
+
+/* Status labels */
+.sa-status {
+  background: var(--surface-soft);
+  color: var(--primary-dark);
+}
+
+.sa-status.active,
+.sa-status.completed,
+.sa-status.received,
+.sa-status.in-stock {
+  background: #E7F7EF;
+  color: #32946A;
+}
+
+.sa-status.inactive,
+.sa-status.low-stock {
+  background: #FFF0E8;
+  color: #D17A40;
+}
+
+.sa-status.pending {
+  background: #FFF6DF;
+  color: #BD8B2D;
+}
+
+/* Profile and authentication */
+.profile-avatar,
+.user-avatar {
+  background: linear-gradient(135deg, var(--primary), var(--lavender));
+  color: white;
+}
+
+.profile-dropdown {
+  background: white;
+  border-color: var(--border);
+  box-shadow: 0 12px 35px rgba(52,67,93,.12);
+}
+
+.sa-auth-page {
+  background:
+    radial-gradient(circle at 10% 10%, #DCEBFA 0, transparent 35%),
+    radial-gradient(circle at 90% 85%, #E8E2F6 0, transparent 35%),
+    linear-gradient(135deg, #F4F6FB, #EDF1FA);
+}
+
+.sa-auth-card {
+  border-radius: 23px;
+  box-shadow: 0 25px 80px rgba(52,77,119,.10);
+}
+
+/* Charts */
+.chart-panel {
+  background: rgba(255,255,255,.94);
+}
+
+.period-tag {
+  background: var(--lavender-light);
+  color: var(--accent);
+}
+
+.chart-column div {
+  background: linear-gradient(180deg, #8EACE4, var(--primary));
+  transform-origin: bottom;
+  animation: saBarGrow 1.1s cubic-bezier(.2,.8,.2,1) both;
+}
+
+@keyframes saBarGrow {
+  from { transform: scaleY(0); opacity: .3; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+
+/* Empty states and alerts */
+.empty-state {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.stock-alert {
+  background: #FFF2E4;
+  color: var(--warning);
+}
+
+/* Scrollbars */
+.sidebar-nav,
+.main-content {
+  scrollbar-width: thin;
+  scrollbar-color: var(--lavender) transparent;
+}
+
+.sidebar-nav::-webkit-scrollbar,
+.main-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb,
+.main-content::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--primary), var(--lavender));
+  border-radius: 10px;
+}
+
+/* Page entrance */
+.module-heading,
+.page-heading {
+  animation: saPageEnter .55s ease both;
+}
+
+@keyframes saPageEnter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Responsive safety */
+@media (max-width: 700px) {
+  .main-content {
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

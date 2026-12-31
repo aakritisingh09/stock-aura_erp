@@ -1,0 +1,229 @@
+﻿/* ==========================================
+   STOCK-AURA - SHARED BLUE / LAVENDER THEME
+========================================== */
+
+.page-content {
+  background: transparent;
+}
+
+.module-heading,
+.catalog-heading,
+.am-heading {
+  animation: moduleEnter .45s ease both;
+}
+
+.module-eyebrow,
+.catalog-eyebrow,
+.am-eyebrow {
+  color: #6D62A8;
+}
+
+.module-heading h1,
+.catalog-heading h1,
+.am-heading h1 {
+  color: #29364B;
+  font-weight: 800;
+}
+
+.module-heading p,
+.catalog-heading p,
+.am-heading p {
+  color: #7D899D;
+}
+
+/* Catalog pages */
+.catalog-page {
+  color: #29364B !important;
+}
+
+.catalog-heading-icon,
+.catalog-row-icon {
+  color: #6D62A8 !important;
+  background: #EEEAF8 !important;
+}
+
+.catalog-primary-btn {
+  color: #fff !important;
+  background: linear-gradient(120deg, #4580B8, #6D62A8) !important;
+  box-shadow: 0 5px 15px #4580B833;
+  transition: .25s ease;
+}
+
+.catalog-primary-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px #4580B844;
+}
+
+.catalog-secondary-btn {
+  color: #52617A !important;
+  background: #EEF2FA !important;
+  border-color: #DCE3EF !important;
+}
+
+.catalog-stat,
+.catalog-panel {
+  background: #fff !important;
+  border-color: #E0E6F0 !important;
+  box-shadow: 0 6px 22px #3447670A;
+}
+
+.catalog-stat {
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.catalog-stat:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 25px #34476716;
+}
+
+.catalog-table th {
+  color: #7D899D !important;
+  background: #F5F7FC !important;
+}
+
+.catalog-table td {
+  color: #52617A !important;
+  border-color: #EDF0F6 !important;
+}
+
+.catalog-table tbody tr:hover {
+  background: #F8F9FD !important;
+}
+
+.catalog-code {
+  color: #526CA4 !important;
+  background: #E9EFF9 !important;
+}
+
+.catalog-row-actions button {
+  color: #6D62A8 !important;
+  background: #F4F1FB !important;
+  border-color: #E5DFF5 !important;
+}
+
+.catalog-form-wrap,
+.catalog-import-preview {
+  background: linear-gradient(135deg, #FFFFFF, #F5F6FC) !important;
+  border-color: #DCE3EF !important;
+}
+
+.catalog-form-wrap input,
+.catalog-form-wrap select,
+.catalog-form-wrap textarea {
+  border-color: #DCE3EF !important;
+  color: #29364B !important;
+}
+
+.catalog-form-wrap input:focus,
+.catalog-form-wrap select:focus,
+.catalog-form-wrap textarea:focus {
+  border-color: #4580B8 !important;
+  box-shadow: 0 0 0 3px #4580B81A;
+}
+
+/* Module pages */
+.module-stat-card,
+.module-table-panel,
+.chart-panel,
+.am-stat-card,
+.am-panel {
+  background: rgba(255,255,255,.96);
+  border-color: #E0E6F0;
+  box-shadow: 0 6px 22px #3447670A;
+}
+
+.module-stat-card:hover,
+.chart-panel:hover,
+.am-stat-card:hover {
+  box-shadow: 0 12px 28px #526B961A;
+}
+
+.module-search,
+.topbar-search,
+.am-search {
+  background: #F6F8FC;
+  border-color: #DCE3EF;
+}
+
+.primary-action,
+.am-btn-primary {
+  background: linear-gradient(120deg, #4580B8, #6D62A8);
+}
+
+/* User profile */
+.profile-dropdown {
+  border: 1px solid #E0E6F0;
+  box-shadow: 0 15px 38px #34435D20;
+}
+
+.profile-button {
+  border-radius: 11px;
+  transition: background .2s ease;
+}
+
+.profile-button:hover {
+  background: #F3F5FB;
+}
+
+.user-avatar {
+  background: linear-gradient(135deg, #4580B8, #AFA0D6);
+}
+
+/* Organization page */
+.organization-table-row:hover {
+  background: #F8F9FD;
+}
+
+/* Smooth consistent interaction */
+button,
+.catalog-stat,
+.module-stat-card,
+.am-stat-card,
+.chart-panel,
+.catalog-panel,
+.module-table-panel {
+  transition:
+    transform .25s ease,
+    box-shadow .25s ease,
+    background .25s ease;
+}
+
+/* Responsive refinements */
+@media (max-width: 900px) {
+  .catalog-stats,
+  .am-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .catalog-stats,
+  .am-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .catalog-page,
+  .am-page {
+    gap: 16px;
+  }
+
+  .catalog-heading h1,
+  .am-heading h1 {
+    font-size: 23px;
+  }
+
+  .catalog-toolbar,
+  .catalog-filters {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .catalog-stat,
+  .module-stat-card,
+  .am-stat-card,
+  .chart-panel {
+    transition: none !important;
+  }
+}

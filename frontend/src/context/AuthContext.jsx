@@ -1,0 +1,115 @@
+
+import { createContext, useContext, useEffect, useState } from "react";
+
+const AuthContext = createContext(null);
+const API_BASE = `${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/api/v1`;
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(
+    () => localStorage.getItem("stockAuraToken")
+  );
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function verifySession() {
+      if (!token) {
+        if (!cancelled) {
+          setUser(null);
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+
+        if (!response.ok) throw new Error("Session expired");
+
+        const data = await response.json();
+
+        if (!cancelled) {
+          setUser(data);
+          localStorage.setItem("stockAuraUser", JSON.stringify(data));
+        }
+      } catch {
+        if (!cancelled) {
+          localStorage.removeItem("stockAuraToken");
+          localStorage.removeItem("stockAuraUser");
+          setToken(null);
+          setUser(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    verifySession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const login = async (identifier, password) => {
+    try {
+      const value = identifier.trim();
+
+      const normalized = value.toUpperCase().startsWith("SC-")
+        ? value.toUpperCase()
+        : value.toLowerCase();
+
+      const response = await fetch(`${API_BASE}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifier: normalized,
+          password
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        return {
+          success: false,
+          message: data.detail || "Login failed."
+        };
+      }
+
+      localStorage.setItem("stockAuraToken", data.access_token);
+      localStorage.setItem("stockAuraUser", JSON.stringify(data.user));
+
+      setToken(data.access_token);
+      setUser(data.user);
+
+      return { success: true, user: data.user };
+    } catch {
+      return {
+        success: false,
+        message: "Cannot connect to the backend. Check that the server is running."
+      };
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem("stockAuraToken");
+    localStorage.removeItem("stockAuraUser");
+    setToken(null);
+    setUser(null);
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, token, loading, login, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  return useContext(AuthContext);
+}
