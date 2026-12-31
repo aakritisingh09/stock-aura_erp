@@ -2162,3 +2162,56 @@ a {
 .brand .mobile-close {
   flex-shrink: 0;
 }
+
+/* First Super Admin bootstrap */
+.sa-bootstrap-option {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid #e8eaf3;
+  text-align: center;
+}
+
+.sa-bootstrap-option p {
+  margin: 0 0 12px;
+  color: #68718a;
+  font-size: 13px;
+}
+
+.sa-bootstrap-button,
+.sa-bootstrap-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid #d9def5;
+  border-radius: 11px;
+  padding: 11px 16px;
+  background: #f4f5ff;
+  color: #5365bd;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.sa-bootstrap-button:hover,
+.sa-bootstrap-back:hover {
+  background: #e9ebff;
+  border-color: #aeb9ed;
+}
+
+.sa-bootstrap-back {
+  margin-top: 16px;
+  width: 100%;
+}
+
+.sa-auth-success {
+  margin: 12px 0;
+  padding: 11px 13px;
+  border: 1px solid #b9e5ce;
+  border-radius: 10px;
+  background: #effaf3;
+  color: #24784b;
+  font-size: 13px;
+  line-height: 1.5;
+}

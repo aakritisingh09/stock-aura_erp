@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.db.session import get_db
@@ -11,6 +12,7 @@ from app.core.config import settings
 from app.models import User, Organization, AdminEmailOTP, AuthAuditLog
 from app.schemas.auth import (
     LoginRequest,
+    SuperAdminBootstrapRequest,
     TokenResponse,
     UserResponse,
     AdminCreate,
@@ -89,6 +91,79 @@ def require_organization_admin(user: User = Depends(get_current_user)):
     if user.role_name != "organization_admin":
         raise HTTPException(status_code=403, detail="Only Organization Admin can manage team members")
     return user
+
+
+@router.get("/bootstrap-status")
+def get_bootstrap_status(db: Session = Depends(get_db)):
+    """Expose only whether the first Super Admin account still needs setup."""
+    exists = db.query(User.id).filter(
+        User.role_name == "super_admin"
+    ).first() is not None
+
+    return {"setup_required": not exists}
+
+
+@router.post("/bootstrap")
+def bootstrap_first_super_admin(
+    payload: SuperAdminBootstrapRequest,
+    db: Session = Depends(get_db),
+):
+    """Create the first Super Admin exactly once."""
+    if db.bind.dialect.name != "postgresql":
+        raise HTTPException(
+            status_code=503,
+            detail="First-account setup requires the PostgreSQL database.",
+        )
+
+    try:
+        # Transaction-scoped lock serializes bootstrap attempts across workers.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_key)"),
+            {"lock_key": 731904202701},
+        )
+
+        existing = db.query(User.id).filter(
+            User.role_name == "super_admin"
+        ).first()
+
+        if existing:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Initial setup has already been completed. Please sign in.",
+            )
+
+        user = User(
+            organization_id=None,
+            full_name=payload.full_name,
+            email=payload.email,
+            login_id=None,
+            phone=None,
+            hashed_password=hash_password(payload.password),
+            role_name="super_admin",
+            is_active=True,
+            is_verified=True,
+        )
+
+        db.add(user)
+        db.commit()
+
+        return {
+            "success": True,
+            "message": "Super Admin account created. You can now sign in.",
+        }
+
+    except HTTPException:
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="An account with this email already exists, or setup was completed. Please sign in.",
+        )
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post("/login", response_model=TokenResponse)

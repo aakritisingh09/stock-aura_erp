@@ -96,6 +96,60 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const getBootstrapStatus = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/auth/bootstrap-status`);
+      const data = await response.json();
+
+      if (!response.ok) {
+        return { success: false, setupRequired: false };
+      }
+
+      return {
+        success: true,
+        setupRequired: Boolean(data.setup_required)
+      };
+    } catch {
+      return {
+        success: false,
+        setupRequired: false
+      };
+    }
+  };
+
+  const bootstrapSuperAdmin = async (fullName, email, password) => {
+    try {
+      const response = await fetch(`${API_BASE}/auth/bootstrap`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        return {
+          success: false,
+          message: data.detail || "Super Admin registration failed."
+        };
+      }
+
+      return {
+        success: true,
+        message: data.message || "Super Admin account created. You can now sign in."
+      };
+    } catch {
+      return {
+        success: false,
+        message: "Cannot connect to the backend. Please try again."
+      };
+    }
+  };
+
   const logout = async () => {
     const activeToken = token || localStorage.getItem("stockAuraToken");
     try {
@@ -117,7 +171,17 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        login,
+        logout,
+        getBootstrapStatus,
+        bootstrapSuperAdmin
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
