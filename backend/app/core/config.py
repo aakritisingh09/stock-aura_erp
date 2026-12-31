@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+﻿from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     FRONTEND_URL: str = "http://localhost:5173"
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: str = ""
 
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
@@ -34,3 +36,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

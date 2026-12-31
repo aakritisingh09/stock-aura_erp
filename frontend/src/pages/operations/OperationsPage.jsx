@@ -1,10 +1,34 @@
-
+﻿
 import React, { useEffect, useState, useCallback } from "react";
 import "./OperationsPage.css";
 import { useAuth } from "../../context/AuthContext";
 import { useNotifications } from "../../context/NotificationContext";
 
 const API = `${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/api/v1`;
+
+const loadRazorpayScript = () =>
+  new Promise((resolve, reject) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+
+    const existing = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Unable to load Razorpay checkout.")), { once: true });
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => reject(new Error("Unable to load Razorpay checkout."));
+    document.body.appendChild(script);
+  });
 
 export default function OperationsPage({ module = "customers" }) {
   const { confirm, notify } = useNotifications();
@@ -69,9 +93,13 @@ export default function OperationsPage({ module = "customers" }) {
     e.preventDefault();
     setError("");
     setNotice("");
+
     try {
       let payload = { ...form };
-      if (isSuper && organizationId) payload.organization_id = Number(organizationId);
+
+      if (isSuper && organizationId) {
+        payload.organization_id = Number(organizationId);
+      }
 
       if (module === "sales" || module === "purchases") {
         payload.items = items.map(item => ({
@@ -84,7 +112,103 @@ export default function OperationsPage({ module = "customers" }) {
         }));
       }
 
-      await request(`/${endpoint}/`, { method: "POST", body: JSON.stringify(payload) });
+      const isRazorpay =
+        module === "sales" &&
+        String(payload.payment_method || "").trim().toLowerCase() === "razorpay";
+
+      if (isRazorpay) {
+        await loadRazorpayScript();
+
+        payload.payment_method = "Razorpay";
+        payload.payment_status = "unpaid";
+
+        const sale = await request("/sales/", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+
+        if (!sale?.id) {
+          throw new Error("Invoice was created, but its ID was not returned.");
+        }
+
+        const order = await request("/payments/create-order", {
+          method: "POST",
+          body: JSON.stringify({ sale_id: sale.id })
+        });
+
+        setShowForm(false);
+        setForm({});
+        setItems([{ product_id: "", quantity: 1, unit_price: "", unit_cost: "", tax_rate: 0 }]);
+        await load();
+
+        const checkout = new window.Razorpay({
+          key: order.key_id,
+          amount: order.amount,
+          currency: order.currency,
+          name: "STOCK-AURA",
+          description: `Invoice ${sale.invoice_number || sale.id}`,
+          order_id: order.order_id,
+          handler: async (response) => {
+            try {
+              const result = await request("/payments/verify", {
+                method: "POST",
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature
+                })
+              });
+
+              if (!result.success) {
+                throw new Error("Payment verification was not successful.");
+              }
+
+              setNotice("Razorpay payment verified successfully.");
+              notify.success("Payment received and invoice marked as paid.");
+              await load();
+            } catch (verificationError) {
+              setError(verificationError.message);
+              notify.error(verificationError.message);
+              await load();
+            }
+          },
+          modal: {
+            ondismiss: async () => {
+              notify.error("Checkout closed. The invoice is still unpaid.");
+              await load();
+            }
+          },
+          theme: {
+            color: "#5267d8"
+          }
+        });
+
+        checkout.on("payment.failed", async (response) => {
+          try {
+            await request("/payments/failed", {
+              method: "POST",
+              body: JSON.stringify({ razorpay_order_id: order.order_id })
+            });
+          } catch (failureError) {
+            console.error("Could not record payment failure:", failureError);
+          }
+
+          const message = response?.error?.description || "Razorpay payment failed.";
+          setError(message);
+          notify.error(message);
+          await load();
+        });
+
+        checkout.open();
+        return;
+      }
+
+      // Preserve existing cash, UPI, card and purchase behavior.
+      await request(`/${endpoint}/`, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+
       setShowForm(false);
       setForm({});
       setItems([{ product_id: "", quantity: 1, unit_price: "", unit_cost: "", tax_rate: 0 }]);
@@ -92,6 +216,7 @@ export default function OperationsPage({ module = "customers" }) {
       await load();
     } catch (e) {
       setError(e.message);
+      notify.error(e.message);
     }
   };
 
@@ -233,3 +358,4 @@ export default function OperationsPage({ module = "customers" }) {
     </div>
   );
 }
+

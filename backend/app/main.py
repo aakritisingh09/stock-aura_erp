@@ -1,3 +1,4 @@
+﻿from app.routers import payments
 from app.routers import reports
 from app.routers import purchases
 from app.routers import sales
@@ -23,6 +24,7 @@ app.add_middleware(
     allow_origins=[
         settings.FRONTEND_URL,
         "http://localhost:5173",
+        "http://localhost:5174",
         "http://127.0.0.1:5173",
     ],
     allow_credentials=True,
@@ -65,3 +67,6 @@ app.include_router(suppliers.router, prefix="/api/v1")
 app.include_router(sales.router, prefix="/api/v1")
 app.include_router(purchases.router, prefix="/api/v1")
 app.include_router(reports.router, prefix="/api/v1")
+app.include_router(payments.router, prefix="/api/v1")
+
+

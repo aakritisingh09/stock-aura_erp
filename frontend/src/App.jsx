@@ -1,4 +1,5 @@
 import OperationsPage from "./pages/operations/OperationsPage";
+import SalesCounterPage from "./pages/sales/SalesCounterPage";
 
 import { useState } from "react";
 import {
@@ -701,7 +702,7 @@ function AppRoutes() {
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/inventory" element={<InventoryPage />} />
-          <Route path="/sales" element={<OperationsPage module="sales" />} />
+          <Route path="/sales" element={user?.role_name === "sales_counter" ? <SalesCounterPage /> : <OperationsPage module="sales" />} />
           <Route path="/purchases" element={<OperationsPage module="purchases" />} />
           <Route path="/customers" element={<OperationsPage module="customers" />} />
           <Route path="/suppliers" element={<OperationsPage module="suppliers" />} />
