@@ -2,11 +2,14 @@
 import hmac
 import secrets
 import smtplib
+import logging
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from urllib.parse import quote
 from fastapi import HTTPException
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def otp_digest(otp: str) -> str:
@@ -147,6 +150,7 @@ STOCK-AURA
             server.send_message(message)
 
     except Exception:
+        logger.exception("STOCK-AURA registration email delivery failed")
         raise HTTPException(
             status_code=502,
             detail="Could not send registration email. Check SMTP configuration."
