@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Boxes, Mail, ShieldCheck, LockKeyhole, LoaderCircle,
@@ -28,6 +28,7 @@ export default function CompleteRegistration() {
 
   const [otp, setOtp] = useState("");
   const [verified, setVerified] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(true);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -39,6 +40,32 @@ export default function CompleteRegistration() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    if (!token) {
+      setCheckingStatus(false);
+      return () => { active = false; };
+    }
+
+    registrationRequest("/auth/registrations/status", { token })
+      .then(data => {
+        if (!active) return;
+        setVerified(Boolean(data.is_verified));
+        if (data.is_verified) {
+          setMessage("Your email is already verified. You can create your password.");
+        }
+      })
+      .catch(err => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setCheckingStatus(false);
+      });
+
+    return () => { active = false; };
+  }, [token]);
 
   const verifyEmail = async e => {
     e.preventDefault();
@@ -161,15 +188,21 @@ export default function CompleteRegistration() {
           <>
             <div className="sa-auth-heading">
               <span>SECURE ACCOUNT REGISTRATION</span>
-              <h1>{verified ? "Create your password" : "Verify your email"}</h1>
+              <h1>{checkingStatus ? "Checking registration..." : verified ? "Create your password" : "Verify your email"}</h1>
               <p>
-                {verified
-                  ? "Your email has been verified. Choose a strong password to activate your account."
-                  : "Enter the six-digit code sent to your registered email address."}
+                {checkingStatus
+                  ? "Please wait while we securely check your registration status."
+                  : verified
+                    ? "Your email has been verified. Choose a strong password to activate your account."
+                    : "Enter the six-digit code sent to your registered email address."}
               </p>
             </div>
 
-            {!verified ? (
+            {checkingStatus ? (
+              <div className="sa-auth-success">
+                <LoaderCircle size={18} /> Checking your registration...
+              </div>
+            ) : !verified ? (
               <form onSubmit={verifyEmail}>
                 <label>Six-digit verification code</label>
                 <div className="sa-input-wrap">

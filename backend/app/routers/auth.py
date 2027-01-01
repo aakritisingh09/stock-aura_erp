@@ -525,6 +525,29 @@ def create_admin(
     )
 
 
+@router.post("/registrations/status")
+def registration_status(
+    payload: RegistrationTokenRequest,
+    db: Session = Depends(get_db),
+):
+    digest = registration_token_digest(payload.token)
+
+    pending = db.query(PendingRegistration).filter(
+        PendingRegistration.registration_token_hash == digest
+    ).first()
+
+    if not pending:
+        raise HTTPException(status_code=400, detail="Invalid registration link.")
+
+    if _utc(pending.expires_at) <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Registration link has expired.")
+
+    return {
+        "success": True,
+        "is_verified": pending.verified_at is not None,
+    }
+
+
 @router.post("/registrations/verify-otp")
 def verify_registration_otp(
     payload: RegistrationOTPVerify,
