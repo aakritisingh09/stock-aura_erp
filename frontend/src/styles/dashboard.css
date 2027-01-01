@@ -1,4 +1,4 @@
-
+﻿
 /* =========================================
    STOCK-AURA ERP - COMPLETE DASHBOARD CSS
    Theme: Blue + Lavender
@@ -1532,16 +1532,7 @@ a {
   cursor: pointer;
 }
 
-.notification-button span {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  background: #e77c8c;
-  border: 1px solid white;
-  border-radius: 50%;
-  top: 8px;
-  right: 8px;
-}
+
 
 .profile-container {
   position: relative;
@@ -2215,3 +2206,35 @@ a {
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* STOCK-AURA GLOBAL SEARCH */
+.topbar-search-wrap,.notification-container{position:relative}
+.topbar-search-results,.notification-panel{
+  position:absolute;top:calc(100% + 10px);background:#fff;
+  border:1px solid #e1e7f1;border-radius:12px;
+  box-shadow:0 12px 35px rgba(35,55,90,.14);z-index:1000;
+}
+.topbar-search-results{left:0;width:260px;padding:7px}
+.topbar-search-results button{
+  display:flex;align-items:center;gap:10px;width:100%;padding:11px;
+  border:0;border-radius:8px;background:transparent;color:#52627d;
+  text-align:left;cursor:pointer
+}
+.topbar-search-results button:hover{background:#f1f4fb;color:#58358a}
+.topbar-search-results button span{flex:1}
+.topbar-search-empty{padding:12px;margin:0;color:#8794aa;font-size:13px}
+.notification-panel{right:0;width:310px;overflow:hidden}
+.notification-panel-heading{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:15px 17px;border-bottom:1px solid #edf0f6;color:#34435d
+}
+.notification-panel-heading button{
+  border:0;background:transparent;color:#8794aa;cursor:pointer
+}
+.notification-empty{
+  display:flex;flex-direction:column;align-items:center;gap:9px;
+  padding:30px 20px;text-align:center;color:#8794aa
+}
+.notification-empty>svg{color:#9875d4}
+.notification-empty strong{color:#34435d;font-size:14px}
+.notification-empty p{margin:0;font-size:12px;line-height:1.5}

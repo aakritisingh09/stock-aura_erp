@@ -104,7 +104,25 @@ function AppLayout() {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
+  const navigationItems = user?.role_name === "super_admin"
+    ? superAdminNavigation
+    : user?.role_name === "sales_counter"
+      ? salesCounterNavigation
+      : shopAdminNavigation;
+
+  const filteredNavigationItems = navigationItems.filter((item) =>
+    item.label.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  );
+
+  const openSearchResult = (path) => {
+    navigate(path);
+    setSearchQuery("");
+    setSearchOpen(false);
+  };
   const handleLogout = async () => {
     await logout();
     navigate("/login");
@@ -193,16 +211,77 @@ function AppLayout() {
           </div>
 
           <div className="topbar-right">
-            <div className="topbar-search">
-              <Search size={17} />
-              <input placeholder="Search anything..." />
-              <kbd>âŒ˜ K</kbd>
-            </div>
+            <div className="topbar-search-wrap">
+  <div className="topbar-search">
+    <Search size={17} />
+    <input
+      type="search"
+      placeholder="Search modules..."
+      value={searchQuery}
+      onChange={(event) => {
+        setSearchQuery(event.target.value);
+        setSearchOpen(true);
+      }}
+      onFocus={() => setSearchOpen(true)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          setSearchOpen(false);
+          setSearchQuery("");
+        }
+        if (event.key === "Enter" && filteredNavigationItems.length > 0) {
+          openSearchResult(filteredNavigationItems[0].path);
+        }
+      }}
+      aria-label="Search modules"
+    />
+    <kbd>Enter</kbd>
+  </div>
+  {searchOpen && searchQuery.trim() && (
+    <div className="topbar-search-results">
+      {filteredNavigationItems.length ? filteredNavigationItems.map((item) => {
+        const Icon = item.icon;
+        return (
+          <button type="button" key={item.path} onClick={() => openSearchResult(item.path)}>
+            <Icon size={17} />
+            <span>{item.label}</span>
+            <ArrowUpRight size={14} />
+          </button>
+        );
+      }) : <p className="topbar-search-empty">No matching modules found.</p>}
+    </div>
+  )}
+</div>
 
-            <button className="notification-button" title="Notifications">
-              <Bell size={19} />
-              <span />
-            </button>
+<div className="notification-container">
+  <button
+    type="button"
+    className="notification-button"
+    title="Notifications"
+    aria-label="Open notifications"
+    aria-expanded={notificationsOpen}
+    onClick={() => {
+      setNotificationsOpen((open) => !open);
+      setSearchOpen(false);
+    }}
+  >
+    <Bell size={19} />
+  </button>
+  {notificationsOpen && (
+    <div className="notification-panel">
+      <div className="notification-panel-heading">
+        <strong>Notifications</strong>
+        <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Close notifications">
+          <X size={17} />
+        </button>
+      </div>
+      <div className="notification-empty">
+        <Bell size={25} />
+        <strong>You're all caught up</strong>
+        <p>There are no new notifications right now.</p>
+      </div>
+    </div>
+  )}
+</div>
 
             <div className="profile-container">
               <button
@@ -736,8 +815,3 @@ export default function App() {
     </BrowserRouter>
   );
 }
-
-
-
-
-

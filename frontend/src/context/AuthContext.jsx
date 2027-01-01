@@ -1,5 +1,4 @@
-
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 const AuthContext = createContext(null);
 const API_BASE = `${(import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "")}/api/v1`;
@@ -15,37 +14,56 @@ export function AuthProvider({ children }) {
     let cancelled = false;
 
     async function verifySession() {
-      if (!token) {
-        if (!cancelled) {
-          setUser(null);
-          setLoading(false);
-        }
-        return;
+  if (!token) {
+    if (!cancelled) {
+      setUser(null);
+      setLoading(false);
+    }
+    return;
+  }
+
+  const restoreCachedUser = () => {
+    try {
+      const cachedUser = localStorage.getItem("stockAuraUser");
+      if (!cancelled) {
+        setUser(cachedUser ? JSON.parse(cachedUser) : null);
       }
+    } catch {
+      if (!cancelled) setUser(null);
+    }
+  };
 
-      try {
-        const response = await fetch(`${API_BASE}/auth/me`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+  try {
+    const response = await fetch(`${API_BASE}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
 
-        if (!response.ok) throw new Error("Session expired");
-
-        const data = await response.json();
-
-        if (!cancelled) {
-          setUser(data);
-          localStorage.setItem("stockAuraUser", JSON.stringify(data));
-        }
-      } catch {
-        if (!cancelled) {
-          localStorage.removeItem("stockAuraToken");
-          localStorage.removeItem("stockAuraUser");
-          setToken(null);
-          setUser(null);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+    if (response.status === 401 || response.status === 403) {
+      if (!cancelled) {
+        localStorage.removeItem("stockAuraToken");
+        localStorage.removeItem("stockAuraUser");
+        setToken(null);
+        setUser(null);
       }
+      return;
+    }
+
+    if (!response.ok) {
+      restoreCachedUser();
+      return;
+    }
+
+    const data = await response.json();
+
+    if (!cancelled) {
+      setUser(data);
+      localStorage.setItem("stockAuraUser", JSON.stringify(data));
+    }
+  } catch {
+    restoreCachedUser();
+  } finally {
+    if (!cancelled) setLoading(false);
+  }
     }
 
     verifySession();
@@ -96,27 +114,37 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const getBootstrapStatus = async () => {
-    try {
-      const response = await fetch(`${API_BASE}/auth/bootstrap-status`);
-      const data = await response.json();
+  const getBootstrapStatus = useCallback(async () => {
+  try {
+    const response = await fetch(`${API_BASE}/auth/bootstrap-status`);
+    const data = await response.json();
 
-      if (!response.ok) {
-        return { success: false, setupRequired: false };
-      }
-
-      return {
-        success: true,
-        setupRequired: Boolean(data.setup_required),
-        registrationPending: Boolean(data.registration_pending)
-      };
-    } catch {
+    if (!response.ok) {
       return {
         success: false,
-        setupRequired: false
+        setupRequired: true,
+        registrationPending: false,
+        statusUnavailable: true,
+        message: "Unable to check initial system setup."
       };
     }
-  };
+
+    return {
+      success: true,
+      setupRequired: Boolean(data.setup_required),
+      registrationPending: Boolean(data.registration_pending),
+      statusUnavailable: false
+    };
+  } catch {
+    return {
+      success: false,
+      setupRequired: true,
+      registrationPending: false,
+      statusUnavailable: true,
+      message: "Unable to contact the server. Initial setup status could not be verified."
+    };
+  }
+}, []);
 
   const bootstrapSuperAdmin = async (fullName, email) => {
     try {

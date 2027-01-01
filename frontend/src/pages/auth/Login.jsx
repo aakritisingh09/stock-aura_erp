@@ -23,6 +23,7 @@ export default function Login() {
 
   const [setupRequired, setSetupRequired] = useState(false);
   const [registrationPending, setRegistrationPending] = useState(false);
+  const [bootstrapStatusUnavailable, setBootstrapStatusUnavailable] = useState(false);
   const [registerMode, setRegisterMode] = useState(false);
   const [fullName, setFullName] = useState("");
   const [registerEmail, setRegisterEmail] = useState("");
@@ -33,13 +34,14 @@ export default function Login() {
     let cancelled = false;
 
     const checkSetup = async () => {
-      const result = await getBootstrapStatus();
+    const result = await getBootstrapStatus();
 
-      if (!cancelled && result.success) {
-        setSetupRequired(result.setupRequired);
-        setRegistrationPending(result.registrationPending);
-      }
-    };
+    if (!cancelled) {
+      setSetupRequired(result.setupRequired);
+      setRegistrationPending(result.registrationPending);
+      setBootstrapStatusUnavailable(Boolean(result.statusUnavailable));
+  }
+};
 
     checkSetup();
 
@@ -253,6 +255,13 @@ export default function Login() {
                   : <>Sign In</>}
               </button>
             </form>
+
+            {bootstrapStatusUnavailable && (
+              <div className="sa-auth-error">
+                Server setup status could not be verified. You may try initial registration,
+                but the backend must be available to complete it.
+              </div>
+            )}
 
             {setupRequired && !registrationPending && (
               <div className="sa-bootstrap-option">
