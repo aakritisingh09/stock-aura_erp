@@ -51,6 +51,7 @@ import InventoryPage from "./pages/inventory/InventoryPage";
 import OrganizationsPage from "./pages/organizations/OrganizationsPage";
 import MyShopPage from "./pages/organizations/MyShopPage";
 import Login from "./pages/auth/Login";
+import CompleteRegistration from "./pages/auth/CompleteRegistration";
 import { CategoriesPage, ProductsPage } from "./pages/catalog/CatalogPages";
 import AdminManagement from "./pages/admin/AdminManagement";
 import TeamManagement from "./pages/admin/TeamManagement";
@@ -683,6 +684,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
+      <Route path="/complete-registration" element={<CompleteRegistration />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>

@@ -1,0 +1,54 @@
+.sa-registration-card {
+  width: min(100% - 32px, 500px);
+}
+
+.sa-registration-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sa-registration-card form label {
+  color: var(--text, #29364b);
+  font-weight: 600;
+  margin-top: 5px;
+}
+
+.sa-registration-card .sa-auth-success {
+  line-height: 1.55;
+}
+
+.sa-registration-link {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-decoration: none;
+  margin-top: 18px;
+}
+
+.sa-registration-success {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 17px;
+  border: 1px solid var(--outline, #dce3ef);
+  border-radius: 14px;
+  background: var(--primary-container, #e8f1fc);
+  color: var(--text, #29364b);
+  line-height: 1.55;
+}
+
+.sa-registration-success > svg {
+  flex: 0 0 auto;
+  color: var(--primary, #4580b8);
+}
+
+.sa-registration-success p {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.sa-registration-card .sa-bootstrap-back:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}

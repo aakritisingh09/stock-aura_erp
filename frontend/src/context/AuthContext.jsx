@@ -107,7 +107,8 @@ export function AuthProvider({ children }) {
 
       return {
         success: true,
-        setupRequired: Boolean(data.setup_required)
+        setupRequired: Boolean(data.setup_required),
+        registrationPending: Boolean(data.registration_pending)
       };
     } catch {
       return {
@@ -117,15 +118,14 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const bootstrapSuperAdmin = async (fullName, email, password) => {
+  const bootstrapSuperAdmin = async (fullName, email) => {
     try {
       const response = await fetch(`${API_BASE}/auth/bootstrap`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           full_name: fullName.trim(),
-          email: email.trim().toLowerCase(),
-          password
+          email: email.trim().toLowerCase()
         })
       });
 
@@ -134,13 +134,13 @@ export function AuthProvider({ children }) {
       if (!response.ok) {
         return {
           success: false,
-          message: data.detail || "Super Admin registration failed."
+          message: data.detail || "Super Admin registration could not be started."
         };
       }
 
       return {
         success: true,
-        message: data.message || "Super Admin account created. You can now sign in."
+        message: data.message || "A verification email has been sent. Open the email to verify your address and create your password."
       };
     } catch {
       return {

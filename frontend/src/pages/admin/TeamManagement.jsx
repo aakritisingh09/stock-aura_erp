@@ -23,7 +23,7 @@ async function request(path, token, options = {}) {
   return data;
 }
 
-const blank = { full_name: "", password: "" };
+const blank = { full_name: "", email: "", phone: "", password: "" };
 
 export default function TeamManagement() {
   const { confirm, notify } = useNotifications();
@@ -131,10 +131,11 @@ export default function TeamManagement() {
           method: "POST",
           body: JSON.stringify({
             full_name: form.full_name.trim(),
-            password: form.password,
+            email: form.email.trim().toLowerCase(),
+            phone: form.phone.trim() || null,
           }),
         });
-        const message = `Sales Counter created. Login ID: ${created.login_id}`;
+        const message = `Verification email sent to ${created.email}. The Sales Counter user must verify the email and set a password before the account is activated.`;
         setSuccess(message);
         notify.success(message);
       } else if (modal === "edit") {
@@ -360,9 +361,25 @@ export default function TeamManagement() {
           <form className="tm-form" onSubmit={submit}>
             {modal !== "password" && <>
               <label>Full name<input value={form.full_name} onChange={e => setForm({...form, full_name:e.target.value})} minLength="2" maxLength="150" required/></label>
-              {modal === "create" && <p className="tm-note">A unique Counter ID will be generated automatically. No email or phone number is needed.</p>}
+              {modal === "create" && <>
+                <label>Email address
+                  <input type="email" value={form.email}
+                    onChange={e => setForm({...form, email:e.target.value})}
+                    placeholder="staff@example.com" maxLength="255" required/>
+                </label>
+                <label>Phone number
+                  <input type="tel" value={form.phone}
+                    onChange={e => setForm({...form, phone:e.target.value})}
+                    placeholder="Optional phone number" maxLength="30"/>
+                </label>
+                <p className="tm-note">
+                  A verification email and secure registration link will be sent.
+                  The staff member verifies the email and creates their own password.
+                  A unique Counter ID is generated after registration.
+                </p>
+              </>}
             </>}
-            {(modal === "create" || modal === "password") && <label>{modal === "create" ? "Temporary password" : "New password"}
+            {modal === "password" && <label>New password
               <input type="password" value={form.password} onChange={e => setForm({...form, password:e.target.value})} minLength="12" maxLength="128" autoComplete="new-password" placeholder="At least 12 characters" required/>
             </label>}
             <div className="tm-note"><ShieldCheck size={17}/> This account will have Sales Counter access only.</div>

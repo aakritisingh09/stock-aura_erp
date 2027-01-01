@@ -38,7 +38,6 @@ class UserResponse(BaseModel):
 class SuperAdminBootstrapRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=150)
     email: str = Field(min_length=5, max_length=255)
-    password: str = Field(min_length=12, max_length=128)
 
     @field_validator("full_name")
     @classmethod
@@ -59,33 +58,45 @@ class SuperAdminBootstrapRequest(BaseModel):
 
 class AdminCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=150)
-    email: str | None = None
+    email: str = Field(min_length=5, max_length=255)
     phone: str | None = Field(default=None, max_length=30)
-    password: str = Field(min_length=12, max_length=128)
     organization_id: int
     role_name: str = "organization_admin"
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, value):
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("Enter the full name")
+        return value
 
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value):
-        if value is None or not value.strip():
-            return None
-
         value = value.strip().lower()
-
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
             raise ValueError("Enter a valid email address")
-
         return value
 
     @field_validator("role_name")
     @classmethod
     def validate_role(cls, value):
         if value not in ("organization_admin", "sales_counter"):
-            raise ValueError(
-                "Only organization_admin and sales_counter can be created here"
-            )
+            raise ValueError("Invalid account role")
         return value
+
+
+class RegistrationTokenRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=512)
+
+
+class RegistrationOTPVerify(RegistrationTokenRequest):
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+
+class RegistrationComplete(RegistrationTokenRequest):
+    password: str = Field(min_length=12, max_length=128)
 
 
 class AdminResponse(UserResponse):
@@ -122,7 +133,24 @@ class AdminStatusUpdate(BaseModel):
 
 class TeamMemberCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=150)
-    password: str = Field(min_length=12, max_length=128)
+    email: str = Field(min_length=5, max_length=255)
+    phone: str | None = Field(default=None, max_length=30)
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, value):
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("Enter the full name")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value):
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise ValueError("Enter a valid email address")
+        return value
 
 
 class TeamMemberUpdate(BaseModel):

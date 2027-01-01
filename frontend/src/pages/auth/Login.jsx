@@ -22,12 +22,10 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false);
 
   const [setupRequired, setSetupRequired] = useState(false);
+  const [registrationPending, setRegistrationPending] = useState(false);
   const [registerMode, setRegisterMode] = useState(false);
   const [fullName, setFullName] = useState("");
   const [registerEmail, setRegisterEmail] = useState("");
-  const [registerPassword, setRegisterPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
   const [success, setSuccess] = useState("");
 
@@ -39,6 +37,7 @@ export default function Login() {
 
       if (!cancelled && result.success) {
         setSetupRequired(result.setupRequired);
+        setRegistrationPending(result.registrationPending);
       }
     };
 
@@ -71,7 +70,6 @@ export default function Login() {
 
   const handleRegistration = async (e) => {
     e.preventDefault();
-
     if (registerSubmitting) return;
 
     setError("");
@@ -87,24 +85,8 @@ export default function Login() {
       return;
     }
 
-    if (registerPassword.length < 12) {
-      setError("Password must contain at least 12 characters.");
-      return;
-    }
-
-    if (registerPassword !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-
     setRegisterSubmitting(true);
-
-    const result = await bootstrapSuperAdmin(
-      fullName,
-      registerEmail,
-      registerPassword
-    );
-
+    const result = await bootstrapSuperAdmin(fullName, registerEmail);
     setRegisterSubmitting(false);
 
     if (!result.success) {
@@ -112,13 +94,11 @@ export default function Login() {
       return;
     }
 
-    setIdentifier(registerEmail.trim().toLowerCase());
-    setPassword("");
-    setRegisterPassword("");
-    setConfirmPassword("");
     setRegisterMode(false);
-    setSetupRequired(false);
+    setRegistrationPending(true);
     setSuccess(result.message);
+    setFullName("");
+    setRegisterEmail("");
   };
 
   const openRegistration = () => {
@@ -185,42 +165,9 @@ export default function Login() {
                 />
               </div>
 
-              <label>Password</label>
-              <div className="sa-input-wrap">
-                <LockKeyhole size={18} />
-                <input
-                  type={showRegisterPassword ? "text" : "password"}
-                  placeholder="Minimum 12 characters"
-                  value={registerPassword}
-                  onChange={e => setRegisterPassword(e.target.value)}
-                  autoComplete="new-password"
-                  minLength={12}
-                  maxLength={128}
-                  required
-                />
-                <button
-                  type="button"
-                  className="sa-password-toggle"
-                  onClick={() => setShowRegisterPassword(!showRegisterPassword)}
-                  aria-label={showRegisterPassword ? "Hide password" : "Show password"}
-                >
-                  {showRegisterPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-
-              <label>Confirm password</label>
-              <div className="sa-input-wrap">
-                <LockKeyhole size={18} />
-                <input
-                  type="password"
-                  placeholder="Re-enter your password"
-                  value={confirmPassword}
-                  onChange={e => setConfirmPassword(e.target.value)}
-                  autoComplete="new-password"
-                  minLength={12}
-                  maxLength={128}
-                  required
-                />
+              <div className="sa-auth-success">
+                A six-digit verification code and secure registration link will be sent to this email.
+                You will verify your email and create your password from that link.
               </div>
 
               {error && <div className="sa-auth-error">{error}</div>}
@@ -231,8 +178,8 @@ export default function Login() {
                 disabled={registerSubmitting}
               >
                 {registerSubmitting
-                  ? <><LoaderCircle size={18} /> Creating account...</>
-                  : <><UserPlus size={18} /> Create Super Admin</>}
+                  ? <><LoaderCircle size={18} /> Sending verification email...</>
+                  : <><Mail size={18} /> Send Verification Email</>}
               </button>
             </form>
 
@@ -289,6 +236,12 @@ export default function Login() {
 
               {error && <div className="sa-auth-error">{error}</div>}
               {success && <div className="sa-auth-success">{success}</div>}
+              {registrationPending && !success && (
+                <div className="sa-auth-success">
+                  Initial Super Admin registration is pending email verification.
+                  Check the registered inbox for the secure registration link.
+                </div>
+              )}
 
               <button
                 type="submit"
@@ -301,7 +254,7 @@ export default function Login() {
               </button>
             </form>
 
-            {setupRequired && (
+            {setupRequired && !registrationPending && (
               <div className="sa-bootstrap-option">
                 <p>Setting up STOCK-AURA for the first time?</p>
                 <button

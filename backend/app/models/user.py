@@ -51,3 +51,7 @@ class User(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+
+# Prevent duplicate email addresses regardless of letter casing.
+Index("uq_users_email_lower", func.lower(User.email), unique=True)

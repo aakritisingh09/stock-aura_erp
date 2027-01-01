@@ -93,55 +93,46 @@ export default function AdminManagement() {
     setSuccess("");
 
     try {
-      const payload = {
-        full_name: form.full_name.trim(),
-        organization_id: Number(form.organization_id),
-      };
-
-      const selectedRole = editingAdmin?.role_name || form.role_name;
-
-      if (selectedRole === "organization_admin") {
-        payload.email = form.email.trim().toLowerCase();
-        payload.phone = form.phone.trim() || null;
-      }
-
       if (!editingAdmin) {
-        payload.password = form.password;
-        payload.role_name = form.role_name;
-      }
+        const payload = {
+          full_name: form.full_name.trim(),
+          email: form.email.trim().toLowerCase(),
+          phone: form.phone.trim() || null,
+          organization_id: Number(form.organization_id),
+          role_name: form.role_name
+        };
 
-      const result = await apiRequest(
-        editingAdmin ? `/auth/admins/${editingAdmin.id}` : "/auth/admins",
-        token,
-        {
-          method: editingAdmin ? "PUT" : "POST",
+        const result = await apiRequest("/auth/admins", token, {
+          method: "POST",
           body: JSON.stringify(payload)
-        }
-      );
+        });
 
-      if (!editingAdmin && form.role_name === "organization_admin") {
-        setOtpAdmin(result);
-        setOtpValue("");
-        notify.success("Verification OTP sent to " + result.email);
-        await loadData();
-        return;
-      }
-
-      if (!editingAdmin && form.role_name === "sales_counter") {
-        const message = `Sales Counter created successfully. Login ID: ${result.login_id}`;
+        const message = `Verification email sent to ${result.email}. The invitee must verify the email and set a password to activate the account.`;
         setSuccess(message);
         notify.success(message);
-        setForm(emptyForm);
-        setShowForm(false);
-        await loadData();
-        return;
+      } else {
+        const payload = {
+          full_name: form.full_name.trim(),
+          organization_id: Number(form.organization_id),
+        };
+
+        if (editingAdmin.role_name === "organization_admin") {
+          payload.email = form.email.trim().toLowerCase();
+          payload.phone = form.phone.trim() || null;
+        }
+
+        await apiRequest(`/auth/admins/${editingAdmin.id}`, token, {
+          method: "PUT",
+          body: JSON.stringify(payload)
+        });
+
+        setSuccess("Account updated successfully.");
+        notify.success("Account updated successfully.");
       }
 
       setForm(emptyForm);
       setEditingAdmin(null);
       setShowForm(false);
-      setSuccess("Account updated successfully.");
-      notify.success("Account updated successfully.");
       await loadData();
     } catch (err) {
       setError(err.message);
@@ -397,7 +388,7 @@ export default function AdminManagement() {
                     placeholder="Enter full name" minLength="2" maxLength="150" required/>
                 </label>
 
-                {(editingAdmin ? editingAdmin.role_name === "organization_admin" : form.role_name === "organization_admin") && <>
+                {(!editingAdmin || editingAdmin.role_name === "organization_admin") && <>
                   <label>Email address
                     <input name="email" type="email" value={form.email} onChange={updateForm}
                       placeholder="admin@company.com" required/>
@@ -431,11 +422,11 @@ export default function AdminManagement() {
                 )}
 
                 {!editingAdmin && (
-                  <label>Temporary password
-                    <input name="password" type="password" value={form.password}
-                      onChange={updateForm} placeholder="Minimum 12 characters"
-                      minLength="12" maxLength="128" autoComplete="new-password" required/>
-                  </label>
+                  <div className="am-form-note">
+                    <ShieldCheck size={17}/>
+                    The invitee receives a verification email and creates their own password.
+                    A Sales Counter ID is generated after successful registration.
+                  </div>
                 )}
 
                 {selectedOrganization && (
@@ -469,9 +460,7 @@ export default function AdminManagement() {
                   <ShieldCheck size={17}/>
                   {editingAdmin
                     ? "Changing the organization moves this account to the selected organization."
-                    : form.role_name === "sales_counter"
-                      ? "A unique Counter ID will be generated automatically. The staff member signs in using that ID and the password you set. No email or phone is required."
-                      : "A six-digit email OTP will be sent. The account remains unverified until confirmation."}
+                    : "A verification email and secure registration link will be sent. The invitee verifies their email and creates their own password. Sales Counter IDs are generated after registration."}
                 </div>
 
                 <div className="am-form-actions">

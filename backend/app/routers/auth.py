@@ -1,4 +1,5 @@
 from uuid import uuid4
+import secrets
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
@@ -9,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.session import get_db
 from app.core.config import settings
-from app.models import User, Organization, AdminEmailOTP, AuthAuditLog
+from app.models import User, Organization, AdminEmailOTP, AuthAuditLog, PendingRegistration
 from app.schemas.auth import (
     LoginRequest,
     SuperAdminBootstrapRequest,
@@ -23,8 +24,14 @@ from app.schemas.auth import (
     TeamMemberCreate,
     TeamMemberUpdate,
     TeamMemberPasswordUpdate,
+    RegistrationTokenRequest,
+    RegistrationOTPVerify,
+    RegistrationComplete,
 )
-from app.core.email_otp import generate_otp, otp_digest, send_admin_otp, verify_otp_hash
+from app.core.email_otp import (
+    generate_otp, otp_digest, send_admin_otp, verify_otp_hash,
+    registration_token_digest, send_registration_otp,
+)
 from app.core.security import (
     bearer_scheme,
     decode_access_token,
@@ -34,6 +41,110 @@ from app.core.security import (
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+def _utc(value):
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _start_pending_registration(
+    db,
+    *,
+    full_name,
+    email,
+    role_name,
+    organization_id=None,
+    phone=None,
+):
+    email = email.strip().lower()
+
+    if db.query(User.id).filter(User.email == email).first():
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+
+    now = datetime.now(timezone.utc)
+
+    existing = db.query(PendingRegistration).filter(
+        PendingRegistration.email == email
+    ).first()
+
+    if existing:
+        if _utc(existing.expires_at) > now:
+            raise HTTPException(
+                status_code=409,
+                detail="Registration is already pending for this email. Use the registration email or wait for it to expire."
+            )
+        db.delete(existing)
+        db.flush()
+
+    if role_name == "super_admin":
+        pending_super_admin = db.query(PendingRegistration.id).filter(
+            PendingRegistration.role_name == "super_admin",
+            PendingRegistration.expires_at > now,
+        ).first()
+        if pending_super_admin:
+            raise HTTPException(
+                status_code=409,
+                detail="A Super Admin registration is already pending."
+            )
+
+    raw_token = secrets.token_urlsafe(32)
+    otp = generate_otp()
+
+    pending = PendingRegistration(
+        organization_id=organization_id,
+        full_name=full_name.strip(),
+        email=email,
+        phone=phone,
+        role_name=role_name,
+        registration_token_hash=registration_token_digest(raw_token),
+        otp_hash=otp_digest(otp),
+        expires_at=now + timedelta(hours=24),
+        otp_expires_at=now + timedelta(minutes=5),
+        last_sent_at=now,
+        attempts=0,
+    )
+
+    try:
+        db.add(pending)
+        db.commit()
+        db.refresh(pending)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="An account or registration with this email already exists. Please use the existing registration link or contact your administrator."
+        )
+    except Exception:
+        db.rollback()
+        raise
+
+    try:
+        send_registration_otp(
+            email=email,
+            name=full_name.strip(),
+            otp=otp,
+            registration_token=raw_token,
+            role_name=role_name,
+        )
+    except Exception:
+        try:
+            db.delete(pending)
+            db.commit()
+        except Exception:
+            db.rollback()
+        raise
+
+    return {
+        "success": True,
+        "message": "Registration email sent. Verify your email and create your password using the secure link.",
+        "email": email,
+        "role_name": role_name,
+        "is_verified": False,
+    }
+
+
+
 
 
 class AdminOTPVerify(BaseModel):
@@ -95,75 +206,37 @@ def require_organization_admin(user: User = Depends(get_current_user)):
 
 @router.get("/bootstrap-status")
 def get_bootstrap_status(db: Session = Depends(get_db)):
-    """Expose only whether the first Super Admin account still needs setup."""
     exists = db.query(User.id).filter(
         User.role_name == "super_admin"
     ).first() is not None
 
-    return {"setup_required": not exists}
+    pending = db.query(PendingRegistration.id).filter(
+        PendingRegistration.role_name == "super_admin",
+        PendingRegistration.expires_at > datetime.now(timezone.utc),
+    ).first() is not None
+
+    return {"setup_required": not exists, "registration_pending": pending}
 
 
-@router.post("/bootstrap")
+@router.post("/bootstrap", status_code=status.HTTP_202_ACCEPTED)
 def bootstrap_first_super_admin(
     payload: SuperAdminBootstrapRequest,
     db: Session = Depends(get_db),
 ):
-    """Create the first Super Admin exactly once."""
-    if db.bind.dialect.name != "postgresql":
-        raise HTTPException(
-            status_code=503,
-            detail="First-account setup requires the PostgreSQL database.",
-        )
-
-    try:
-        # Transaction-scoped lock serializes bootstrap attempts across workers.
-        db.execute(
-            text("SELECT pg_advisory_xact_lock(:lock_key)"),
-            {"lock_key": 731904202701},
-        )
-
-        existing = db.query(User.id).filter(
-            User.role_name == "super_admin"
-        ).first()
-
-        if existing:
-            db.rollback()
-            raise HTTPException(
-                status_code=409,
-                detail="Initial setup has already been completed. Please sign in.",
-            )
-
-        user = User(
-            organization_id=None,
-            full_name=payload.full_name,
-            email=payload.email,
-            login_id=None,
-            phone=None,
-            hashed_password=hash_password(payload.password),
-            role_name="super_admin",
-            is_active=True,
-            is_verified=True,
-        )
-
-        db.add(user)
-        db.commit()
-
-        return {
-            "success": True,
-            "message": "Super Admin account created. You can now sign in.",
-        }
-
-    except HTTPException:
-        raise
-    except IntegrityError:
-        db.rollback()
+    if db.query(User.id).filter(User.role_name == "super_admin").first():
         raise HTTPException(
             status_code=409,
-            detail="An account with this email already exists, or setup was completed. Please sign in.",
+            detail="Initial setup has already been completed. Please sign in.",
         )
-    except Exception:
-        db.rollback()
-        raise
+
+    return _start_pending_registration(
+        db,
+        full_name=payload.full_name,
+        email=payload.email,
+        role_name="super_admin",
+    )
+
+
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -319,39 +392,30 @@ def list_team_members(
 
 
 
-@router.post("/team", response_model=AdminResponse, status_code=201)
+@router.post("/team", status_code=status.HTTP_202_ACCEPTED)
 def create_team_member(
     payload: TeamMemberCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_organization_admin),
 ):
-    login_id = "SC-" + uuid4().hex[:10].upper()
+    organization = db.query(Organization).filter(
+        Organization.id == current_user.organization_id,
+        Organization.is_active.is_(True),
+    ).first()
 
-    member = User(
-        organization_id=current_user.organization_id,
-        full_name=payload.full_name.strip(),
-        email=None,
-        login_id=login_id,
-        phone=None,
-        hashed_password=hash_password(payload.password),
+    if not organization:
+        raise HTTPException(status_code=404, detail="Active organization not found.")
+
+    return _start_pending_registration(
+        db,
+        full_name=payload.full_name,
+        email=payload.email,
+        phone=payload.phone,
         role_name="sales_counter",
-        is_active=True,
-        is_verified=True,
+        organization_id=organization.id,
     )
 
-    db.add(member)
 
-    try:
-        db.commit()
-        db.refresh(member)
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Could not generate a unique Counter ID. Please try again."
-        )
-
-    return member
 
 
 @router.put("/team/{member_id}", response_model=AdminResponse)
@@ -437,7 +501,7 @@ def reset_team_member_password(
 
 
 
-@router.post("/admins", status_code=status.HTTP_201_CREATED)
+@router.post("/admins", status_code=status.HTTP_202_ACCEPTED)
 def create_admin(
     payload: AdminCreate,
     db: Session = Depends(get_db),
@@ -449,215 +513,238 @@ def create_admin(
     ).first()
 
     if not organization:
-        raise HTTPException(status_code=404, detail="Active organization not found")
+        raise HTTPException(status_code=404, detail="Active organization not found.")
 
-    # Sales Counter: no email, phone, or OTP.
-    if payload.role_name == "sales_counter":
-        login_id = "SC-" + uuid4().hex[:10].upper()
-
-        new_user = User(
-            organization_id=organization.id,
-            full_name=payload.full_name.strip(),
-            email=None,
-            login_id=login_id,
-            phone=None,
-            hashed_password=hash_password(payload.password),
-            role_name="sales_counter",
-            is_active=True,
-            is_verified=True,
-        )
-
-        db.add(new_user)
-
-        try:
-            db.commit()
-            db.refresh(new_user)
-        except IntegrityError:
-            db.rollback()
-            raise HTTPException(
-                status_code=409,
-                detail="Could not generate a unique Counter ID. Please try again."
-            )
-
-        return {
-            "message": "Sales Counter created successfully.",
-            "admin_id": new_user.id,
-            "login_id": new_user.login_id,
-            "is_verified": True,
-        }
-
-    # Organization Admin: email and OTP remain mandatory.
-    if not payload.email:
-        raise HTTPException(
-            status_code=422,
-            detail="Email address is required for Organization Admin."
-        )
-
-    existing = db.query(User).filter(
-        User.email == payload.email
-    ).first()
-
-    if existing:
-        raise HTTPException(
-            status_code=409,
-            detail="An account with this email already exists"
-        )
-
-    now = datetime.now(timezone.utc)
-    otp = generate_otp()
-
-    new_user = User(
-        organization_id=organization.id,
-        full_name=payload.full_name.strip(),
+    return _start_pending_registration(
+        db,
+        full_name=payload.full_name,
         email=payload.email,
-        login_id=None,
         phone=payload.phone,
-        hashed_password=hash_password(payload.password),
-        role_name="organization_admin",
-        is_active=True,
-        is_verified=False,
+        role_name=payload.role_name,
+        organization_id=organization.id,
     )
 
-    try:
-        db.add(new_user)
-        db.flush()
 
-        db.add(AdminEmailOTP(
-            user_id=new_user.id,
-            otp_hash=otp_digest(otp),
-            expires_at=now + timedelta(minutes=5),
-            last_sent_at=now,
-            attempts=0,
-        ))
-
-        send_admin_otp(new_user.email, new_user.full_name, otp)
-        db.commit()
-        db.refresh(new_user)
-
-    except HTTPException:
-        db.rollback()
-        raise
-    except Exception as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not create account or send verification email: {str(exc)}"
-        )
-
-    return {
-        "message": "Verification OTP sent successfully.",
-        "admin_id": new_user.id,
-        "email": new_user.email,
-        "is_verified": False,
-    }
-
-@router.post("/admins/{admin_id}/verify-otp")
-def verify_admin_otp(
-    admin_id: int,
-    payload: AdminOTPVerify,
+@router.post("/registrations/verify-otp")
+def verify_registration_otp(
+    payload: RegistrationOTPVerify,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_super_admin),
 ):
-    admin = db.query(User).filter(
-        User.id == admin_id,
-        User.role_name.in_(["organization_admin", "sales_counter"]),
-    ).first()
+    digest = registration_token_digest(payload.token)
 
-    if not admin:
-        raise HTTPException(status_code=404, detail="Account not found")
+    pending = db.query(PendingRegistration).filter(
+        PendingRegistration.registration_token_hash == digest
+    ).with_for_update().first()
 
-    if admin.is_verified:
-        return {"message": "Account already verified.", "is_verified": True}
-
-    record = db.query(AdminEmailOTP).filter(
-        AdminEmailOTP.user_id == admin.id
-    ).first()
-
-    if not record:
-        raise HTTPException(status_code=400, detail="OTP not found. Please resend.")
+    if not pending:
+        raise HTTPException(status_code=400, detail="Invalid registration link.")
 
     now = datetime.now(timezone.utc)
-    expiry = record.expires_at
 
-    if expiry.tzinfo is None:
-        expiry = expiry.replace(tzinfo=timezone.utc)
+    if _utc(pending.expires_at) <= now:
+        raise HTTPException(status_code=400, detail="Registration link has expired.")
 
-    if now > expiry:
-        db.delete(record)
-        db.commit()
-        raise HTTPException(status_code=400, detail="OTP expired. Please resend.")
+    if pending.verified_at:
+        return {"success": True, "message": "Email already verified.", "is_verified": True}
 
-    if record.attempts >= 5:
-        raise HTTPException(status_code=429, detail="Maximum attempts reached. Resend OTP.")
+    if _utc(pending.otp_expires_at) <= now:
+        raise HTTPException(status_code=400, detail="OTP expired. Request a new OTP.")
 
-    if not verify_otp_hash(payload.otp, record.otp_hash):
-        record.attempts += 1
+    if pending.attempts >= 5:
+        raise HTTPException(status_code=429, detail="Maximum OTP attempts reached. Request a new OTP.")
+
+    if not verify_otp_hash(payload.otp, pending.otp_hash):
+        pending.attempts += 1
+        remaining = max(0, 5 - pending.attempts)
         db.commit()
         raise HTTPException(
             status_code=400,
-            detail=f"Invalid OTP. {5 - record.attempts} attempts remaining."
+            detail=f"Invalid OTP. {remaining} attempts remaining."
         )
 
-    admin.is_verified = True
-    db.delete(record)
+    pending.verified_at = now
+    pending.expires_at = now + timedelta(minutes=30)
     db.commit()
 
-    return {"message": "Email verified successfully.", "is_verified": True}
+    return {
+        "success": True,
+        "message": "Email verified. You can now create your password.",
+        "is_verified": True,
+    }
 
 
-@router.post("/admins/{admin_id}/resend-otp")
-def resend_admin_otp(
-    admin_id: int,
+@router.post("/registrations/resend-otp")
+def resend_registration_otp(
+    payload: RegistrationTokenRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_super_admin),
 ):
-    admin = db.query(User).filter(
-        User.id == admin_id,
-        User.role_name.in_(["organization_admin", "sales_counter"]),
-    ).first()
+    digest = registration_token_digest(payload.token)
 
-    if not admin:
-        raise HTTPException(status_code=404, detail="Account not found")
+    pending = db.query(PendingRegistration).filter(
+        PendingRegistration.registration_token_hash == digest
+    ).with_for_update().first()
 
-    if admin.is_verified:
-        raise HTTPException(status_code=400, detail="Account already verified")
+    if not pending:
+        raise HTTPException(status_code=400, detail="Invalid registration link.")
 
     now = datetime.now(timezone.utc)
-    record = db.query(AdminEmailOTP).filter(
-        AdminEmailOTP.user_id == admin.id
-    ).first()
 
-    if record:
-        last_sent = record.last_sent_at
-        if last_sent.tzinfo is None:
-            last_sent = last_sent.replace(tzinfo=timezone.utc)
+    if _utc(pending.expires_at) <= now:
+        raise HTTPException(status_code=400, detail="Registration link has expired.")
 
-        wait = 60 - int((now - last_sent).total_seconds())
-        if wait > 0:
-            raise HTTPException(
-                status_code=429,
-                detail=f"Please wait {wait} seconds before resending."
-            )
+    if pending.verified_at:
+        raise HTTPException(status_code=400, detail="Email is already verified.")
+
+    wait = 60 - int((now - _utc(pending.last_sent_at)).total_seconds())
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Please wait {wait} seconds before requesting another OTP."
+        )
 
     otp = generate_otp()
-    send_admin_otp(admin.email, admin.full_name, otp)
 
-    if record:
-        record.otp_hash = otp_digest(otp)
-        record.expires_at = now + timedelta(minutes=5)
-        record.last_sent_at = now
-        record.attempts = 0
-    else:
-        db.add(AdminEmailOTP(
-            user_id=admin.id,
-            otp_hash=otp_digest(otp),
-            expires_at=now + timedelta(minutes=5),
-            last_sent_at=now,
-            attempts=0,
+    pending.otp_hash = otp_digest(otp)
+    pending.otp_expires_at = now + timedelta(minutes=5)
+    pending.last_sent_at = now
+    pending.attempts = 0
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    try:
+        send_registration_otp(
+            email=pending.email,
+            name=pending.full_name,
+            otp=otp,
+            registration_token=payload.token,
+            role_name=pending.role_name,
+        )
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="The verification email could not be delivered. Please try again after 60 seconds."
+        )
+
+    return {"success": True, "message": "A new verification code has been sent."}
+
+
+@router.post("/registrations/complete", status_code=status.HTTP_201_CREATED)
+def complete_registration(
+    payload: RegistrationComplete,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    digest = registration_token_digest(payload.token)
+
+    pending = db.query(PendingRegistration).filter(
+        PendingRegistration.registration_token_hash == digest
+    ).with_for_update().first()
+
+    if not pending:
+        raise HTTPException(status_code=400, detail="Invalid registration link.")
+
+    now = datetime.now(timezone.utc)
+
+    if _utc(pending.expires_at) <= now:
+        raise HTTPException(status_code=400, detail="Registration link has expired.")
+
+    if not pending.verified_at:
+        raise HTTPException(status_code=403, detail="Verify your email before creating your account.")
+
+    # Serialize first Super Admin creation across PostgreSQL workers.
+    if pending.role_name == "super_admin" and db.bind.dialect.name == "postgresql":
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_key)"),
+            {"lock_key": 731904202701},
+        )
+        db.expire_all()
+        pending = db.query(PendingRegistration).filter(
+            PendingRegistration.registration_token_hash == digest
+        ).first()
+
+        if not pending or not pending.verified_at or _utc(pending.expires_at) <= now:
+            raise HTTPException(status_code=400, detail="Registration is no longer valid.")
+
+    if pending.role_name == "super_admin":
+        existing_super_admin = db.query(User.id).filter(
+            User.role_name == "super_admin"
+        ).first()
+        if existing_super_admin:
+            raise HTTPException(status_code=409, detail="Initial Super Admin setup has already been completed.")
+
+    if pending.role_name in ("organization_admin", "sales_counter"):
+        organization = db.query(Organization).filter(
+            Organization.id == pending.organization_id,
+            Organization.is_active.is_(True),
+        ).first()
+
+        if not organization:
+            raise HTTPException(
+                status_code=409,
+                detail="The organization is no longer active. Contact your administrator."
+            )
+
+    if db.query(User.id).filter(User.email == pending.email).first():
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+
+    login_id = None
+    if pending.role_name == "sales_counter":
+        login_id = "SC-" + uuid4().hex[:10].upper()
+
+    user = User(
+        organization_id=pending.organization_id,
+        full_name=pending.full_name,
+        email=pending.email,
+        login_id=login_id,
+        phone=pending.phone,
+        hashed_password=hash_password(payload.password),
+        role_name=pending.role_name,
+        is_active=True,
+        is_verified=True,
+    )
+
+    try:
+        db.add(user)
+        db.flush()
+
+        db.add(AuthAuditLog(
+            user_id=user.id,
+            user_name=user.full_name,
+            user_email=user.email,
+            user_role=user.role_name,
+            event_type="register",
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
         ))
 
-    db.commit()
-    return {"message": "New OTP sent successfully.", "email": admin.email}
+        db.delete(pending)
+        db.commit()
+        db.refresh(user)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Account could not be created because an email or login ID is already in use."
+        )
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "success": True,
+        "message": "Your STOCK-AURA account has been created successfully.",
+        "user_id": user.id,
+        "email": user.email,
+        "login_id": user.login_id,
+        "role_name": user.role_name,
+        "is_verified": user.is_verified,
+    }
+
+
 
 
 @router.get("/admins", response_model=list[AdminListResponse])
